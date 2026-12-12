@@ -1,0 +1,19 @@
+# 构建产物
+build/
+build-*/
+cmake-build-*/
+out/
+install/
+Install/
+
+# IDE / Qt Creator
+*.user
+*.user.*
+CMakeLists.txt.user*
+.vs/
+.idea/
+.cache/
+compile_commands.json
+
+# 静态分析
+.vscode/
