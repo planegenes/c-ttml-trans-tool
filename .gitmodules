@@ -1,3 +1,6 @@
 [submodule "third_party/ElaWidgetTools"]
 	path = third_party/ElaWidgetTools
 	url = https://github.com/Liniyous/ElaWidgetTools.git
+[submodule "third_party/LyricParser"]
+	path = third_party/LyricParser
+	url = https://github.com/planegenes/ttml-cpp-qt-parser.git
