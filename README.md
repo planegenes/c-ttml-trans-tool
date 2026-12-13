@@ -106,13 +106,18 @@ cmd /c """D:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\B
 
 ### 代码格式化
 
+规则由仓库根目录的 `.clang-format` 决定（行尾固定 LF，大括号在行尾）：
+
 ```powershell
-.\scripts\format.ps1 -DryRun   # 只列出需要格式化的文件
-.\scripts\format.ps1           # 就地格式化
-.\scripts\format.ps1 -Check    # CI 模式，不合规返回 1
+# 格式化单个文件
+clang-format -i --style=file src\utils\misc.cpp
+
+# 格式化整个 src 目录
+Get-ChildItem src -Recurse -File | Where-Object { $_.Extension -in '.cpp','.h' } |
+    ForEach-Object { clang-format -i --style=file $_.FullName }
 ```
 
-规则由仓库根目录的 `.clang-format` 决定（行尾固定 LF），范围排除 `third_party/` 下的子模块。
+或在 CLion 里勾上 `Settings → Editor → Code Style → Enable ClangFormat`，让 IDE 直接使用这份配置（而不是它自己的 Code Style）。
 
 ## 分发
 

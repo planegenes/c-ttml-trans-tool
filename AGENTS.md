@@ -154,12 +154,21 @@ fileInfo.completeBaseName()
 
 ### 5.2 格式化
 
+规则来自仓库根的 `.clang-format`（行尾固定 LF，大括号在行尾），用 clang-format 直接跑：
+
 ```powershell
-.\scripts\format.ps1 -DryRun   # 只看哪些文件需要格式化
-.\scripts\format.ps1           # 就地格式化
+# 单个文件
+clang-format -i --style=file src\utils\misc.cpp
+
+# 整个源码目录（排除 third_party 子模块）
+Get-ChildItem src -Recurse -File | Where-Object { $_.Extension -in '.cpp','.h' } |
+    ForEach-Object { clang-format -i --style=file $_.FullName }
+
+# 只检查不改（非零退出码表示有文件不合规）
+clang-format --dry-run --Werror --style=file src\utils\misc.cpp
 ```
 
-规则来自仓库根的 `.clang-format`（行尾固定 LF，大括号在行尾）。`.gitattributes` 里 `* text=auto eol=lf` 是第二层保险。
+`.gitattributes` 里的 `* text=auto eol=lf` 是第二层保险。
 
 **不要用 CLion 的 `Ctrl+Alt+L`** —— 它读的是 IDE 自己的 Code Style（K&R 但星号贴变量名、命名空间缩进），与 `.clang-format` 不一致，会产生大量无关 diff。要用就在 CLion 里勾上 `Settings → Editor → Code Style → Enable ClangFormat`。
 
