@@ -17,3 +17,9 @@ compile_commands.json
 
 # 静态分析
 .vscode/
+
+# 私有实现（不随仓库分发）
+# 例：private/lyric_codec.cpp 是歌词编解码的真实实现，仓库里只提交
+# src/utils/lyric_codec_stub.cpp 空槽位，CMake 会自动二选一。
+/private/
+

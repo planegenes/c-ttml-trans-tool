@@ -1,0 +1,26 @@
+# 行尾符规范
+#
+# 目标：仓库内一律使用 LF，与 .clang-format 里的
+#   DeriveLineEnding: false
+#   UseCRLF: false
+# 保持同一套规则，形成双保险：
+#   · .clang-format 保证「格式化输出」是 LF
+#   · 本文件保证「git 存取的文本」是 LF
+#
+# 注意：这会覆盖 core.autocrlf 的行为。你全局配置是 autocrlf=true，
+# 加了这个文件后 checkout 到 Windows 也是 LF，不再自动转成 CRLF。
+* text=auto eol=lf
+
+# 二进制文件：禁止任何行尾转换与文本 diff，否则会损坏文件
+*.ico   binary
+*.ttf   binary
+*.otf   binary
+*.lib   binary
+*.dll   binary
+*.exe   binary
+*.pdb   binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.webp  binary
+*.zip   binary

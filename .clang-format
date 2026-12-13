@@ -1,0 +1,91 @@
+# 本项目代码格式化基准
+#
+# 来源：以 CLion 2025.3 的 Code Style 为起点（%APPDATA%\JetBrains\CLion2025.3\codestyles\Default.xml），
+# 但按本仓库现有代码风格做了三处调整，避免一键格式化时产生大量无关 diff：
+#   · 指针/引用贴类型（int* p、QString& s）—— CLion 默认是贴变量名
+#   · 命名空间内容不缩进                 —— CLion 默认 NamespaceIndentation=All
+#   · 不自动增删定义间空行               —— 避免打乱现有分组
+#
+# 用法见 scripts/format.ps1
+---
+Language: Cpp
+Standard: c++20          # clang-format 17 不认 c++23（需 18+）；对排版无影响
+BasedOnStyle: LLVM
+
+# ---------------------------------------------------------------------------
+# 缩进
+# ---------------------------------------------------------------------------
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ContinuationIndentWidth: 4
+NamespaceIndentation: None
+IndentCaseLabels: true
+IndentAccessModifiers: false
+AccessModifierOffset: -4
+
+# ---------------------------------------------------------------------------
+# 大括号：统一放到行尾（K&R 风格）
+# ---------------------------------------------------------------------------
+BreakBeforeBraces: Attach
+Cpp11BracedListStyle: true
+SpaceInEmptyBlock: false
+
+# ---------------------------------------------------------------------------
+# 换行与折行
+# ---------------------------------------------------------------------------
+ColumnLimit: 120
+AlignAfterOpenBracket: Align
+AlignOperands: Align
+BreakBeforeBinaryOperators: None
+BreakBeforeTernaryOperators: true
+BinPackArguments: false
+BinPackParameters: false
+AllowAllArgumentsOnNextLine: true
+AllowAllParametersOfDeclarationOnNextLine: true
+
+# ---------------------------------------------------------------------------
+# 指针与引用：贴类型（int* p、QString& s）
+# ---------------------------------------------------------------------------
+PointerAlignment: Left
+ReferenceAlignment: Left
+DerivePointerAlignment: false
+SpaceAfterCStyleCast: true
+
+# ---------------------------------------------------------------------------
+# 空格
+# ---------------------------------------------------------------------------
+SpaceBeforeParens: ControlStatements
+SpaceBeforeAssignmentOperators: true
+SpaceInEmptyParentheses: false
+SpacesInParentheses: false
+SpacesInSquareBrackets: false
+SpacesInAngles: false
+SpaceBeforeSquareBrackets: false
+SpaceBeforeRangeBasedForLoopColon: true
+AlignTrailingComments: true
+AlignConsecutiveAssignments: false
+AlignConsecutiveDeclarations: false
+
+# ---------------------------------------------------------------------------
+# 空行：不主动增删定义间的空行，保持现有的手工分组
+# ---------------------------------------------------------------------------
+MaxEmptyLinesToKeep: 2
+SeparateDefinitionBlocks: Leave
+KeepEmptyLinesAtTheStartOfBlocks: false
+
+# ---------------------------------------------------------------------------
+# 行尾符：钉死为 LF
+#   DeriveLineEnding=false 关闭「跟随输入文件」，UseCRLF=false 指定用 LF。
+#   两个必须同时设：只设 UseCRLF 时 DeriveLineEnding 仍为 true，会被忽略。
+#   目的是让格式化不会因为把 CRLF 文件拉进来而产生大量行尾噪音。
+# ---------------------------------------------------------------------------
+DeriveLineEnding: false
+UseCRLF: false
+
+# ---------------------------------------------------------------------------
+# 其它
+# ---------------------------------------------------------------------------
+SortIncludes: false
+ReflowComments: false
+IndentPPDirectives: None
