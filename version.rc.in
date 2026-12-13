@@ -1,0 +1,38 @@
+#include <windows.h>
+
+// exe 文件图标。路径由 CMake 的 configure_file 注入，指向源码目录里的实际文件。
+IDI_ICON1 ICON "@CMAKE_CURRENT_SOURCE_DIR@/resources/favicon.ico"
+
+VS_VERSION_INFO VERSIONINFO
+    FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,@PROJECT_VERSION_TWEAK@
+    PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,@PROJECT_VERSION_TWEAK@
+    FILEFLAGSMASK 0x3fL
+#ifdef _DEBUG
+    FILEFLAGS VS_FF_DEBUG
+#else
+    FILEFLAGS 0x0L
+#endif
+    FILEOS VOS__WINDOWS32
+    FILETYPE VFT_APP
+    FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        // 0804 = 简体中文，04b0 = Unicode
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "CompanyName", "F-TTML-Tool Project"
+            VALUE "FileDescription", "F-TTML-Tool - TTML Lyric Tool"
+            VALUE "FileVersion", "@PROJECT_VERSION@"
+            VALUE "InternalName", "F-TTML-Tool"
+            VALUE "LegalCopyright", "Copyright (C) @CURRENT_YEAR@ F-TTML-Tool Project (GPL-3.0)"
+            VALUE "OriginalFilename", "F-TTML-Tool.exe"
+            VALUE "ProductName", "F-TTML-Tool"
+            VALUE "ProductVersion", "@PROJECT_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x804, 1200
+    END
+END

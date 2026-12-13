@@ -2,6 +2,14 @@ cmake_minimum_required(VERSION 3.21)
 
 project(F-TTML-Tool VERSION 0.1.0 LANGUAGES CXX)
 
+# version.rc.in 需要四个版本字段；CMake 的 project(VERSION) 只给 MAJOR/MINOR/PATCH，
+# TWEAK 留空会生成 "FILEVERSION 0,1,0," 这种非法资源，所以补个 0。
+if(NOT PROJECT_VERSION_TWEAK)
+    set(PROJECT_VERSION_TWEAK 0)
+endif()
+string(TIMESTAMP CURRENT_YEAR "%Y")
+configure_file(version.rc.in version.rc @ONLY)
+
 # ============================================================
 # 0. 子模块存在性检查
 #    ElaWidgetTools 以 git submodule 方式引用，源码不在本仓库历史里。
@@ -9,6 +17,12 @@ project(F-TTML-Tool VERSION 0.1.0 LANGUAGES CXX)
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ElaWidgetTools/ElaWidgetTools/CMakeLists.txt")
     message(FATAL_ERROR
         "缺少 ElaWidgetTools 子模块。请先在项目根目录执行：\n"
+        "  git submodule update --init --recursive")
+endif()
+
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/LyricParser/CMakeLists.txt")
+    message(FATAL_ERROR
+        "缺少 LyricParser 子模块。请先在项目根目录执行：\n"
         "  git submodule update --init --recursive")
 endif()
 
@@ -33,13 +47,30 @@ endif()
 # ============================================================
 # 2. Qt
 # ============================================================
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets)
+find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets Network)
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Network)
 
 if(QT_VERSION_MAJOR LESS 6)
     message(FATAL_ERROR "ElaWidgetTools V3 需要 Qt6，当前为 Qt${QT_VERSION}。")
 endif()
 message(STATUS "F-TTML-Tool: Qt ${QT_VERSION} @ ${QT6_INSTALL_PREFIX}")
+
+# ============================================================
+# 2b. 歌词编解码：私有实现 / 空槽位二选一
+#   真实实现位于 private/lyric_codec.cpp，该目录被 .gitignore 排除，
+#   不随仓库分发；仓库里只有 src/utils/lyric_codec_stub.cpp 空槽位。
+#   两个文件实现同一组函数，调用方无需任何条件编译。
+#   必须在 qt_add_executable 之前决定，因为源文件列表要引用这个变量。
+# ============================================================
+set(_fttml_lyric_codec_source "${CMAKE_CURRENT_SOURCE_DIR}/src/utils/lyric_codec_stub.cpp")
+set(_fttml_lyric_codec_private "${CMAKE_CURRENT_SOURCE_DIR}/private/lyric_codec.cpp")
+
+if(EXISTS "${_fttml_lyric_codec_private}")
+    set(_fttml_lyric_codec_source "${_fttml_lyric_codec_private}")
+    message(STATUS "歌词编解码：使用私有实现 private/lyric_codec.cpp")
+else()
+    message(STATUS "歌词编解码：未找到私有实现，使用空槽位（菜单项会提示功能未提供）")
+endif()
 
 # ============================================================
 # 3. 主程序
@@ -51,6 +82,34 @@ qt_add_executable(F-TTML-Tool
     main.cpp
     mainwindow.cpp
     mainwindow.h
+    "${CMAKE_CURRENT_BINARY_DIR}/version.rc"
+    src/config/app_config.cpp
+    src/config/app_config.h
+    src/utils/misc.cpp
+    src/utils/misc.h
+    src/utils/lyric_codec.h
+    ${_fttml_lyric_codec_source}
+    src/utils/opencc_converter.cpp
+    src/utils/opencc_converter.h
+    src/utils/http_client.cpp
+    src/utils/http_client.h
+    src/utils/qq_music.cpp
+    src/utils/qq_music.h
+    src/utils/ttml_offset.cpp
+    src/utils/ttml_offset.h
+    src/ui/input_dialog.cpp
+    src/ui/input_dialog.h
+    src/ui/copyable_rows_dialog.cpp
+    src/ui/copyable_rows_dialog.h
+    src/ui/lang_select_dialog.cpp
+    src/ui/lang_select_dialog.h
+    src/ui/select_dialog.cpp
+    src/ui/select_dialog.h
+    src/ui/ttml_editor.cpp
+    src/ui/ttml_editor.h
+    src/ui/time_format_dialog.cpp
+    src/ui/time_format_dialog.h
+    resources/res.qrc
 )
 
 set_target_properties(F-TTML-Tool PROPERTIES
@@ -59,6 +118,23 @@ set_target_properties(F-TTML-Tool PROPERTIES
     CXX_STANDARD_REQUIRED ON
     OUTPUT_NAME "F-TTML-Tool"
 )
+
+# ============================================================
+# 3b. 项目语言风格头
+#    and / or / not 是 C++ 原生替代记号，无需宏；
+#    elif 不是标准语法，这里补一个（不依赖 lyric 库间接提供）。
+#    只注入主 target，不污染 ElaWidgetTools 上游代码。
+#    注意 /FI 只写文件名、靠 include 目录解析：
+#    写成 /FI"绝对路径" 会被 CMake 把引号一起转义，报 C1083。
+# ============================================================
+target_include_directories(F-TTML-Tool PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/common")
+# ferrous_opencc 的头文件（opencc.h）不在标准位置，单独加一个 include 目录
+target_include_directories(F-TTML-Tool PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ferrous_opencc")
+if(MSVC)
+    target_compile_options(F-TTML-Tool PRIVATE /FIcpp_style.hpp)
+else()
+    target_compile_options(F-TTML-Tool PRIVATE -include cpp_style.hpp)
+endif()
 
 # ============================================================
 # 4. 补齐上游硬依赖的 Qt6::WidgetsPrivate
@@ -120,6 +196,16 @@ add_subdirectory(third_party/ElaWidgetTools/ElaWidgetTools)
 set(CMAKE_CXX_STANDARD "${_fttml_cxx_standard_backup}")
 
 # ============================================================
+# 5c. 引入 lyric 歌词解析库
+#   与 ttml-tool 锁定同一 commit（e68a7af）。
+#   它的 CMakeLists 自己声明 cmake_minimum_required(3.20)、
+#   add_library(lyric STATIC) 与 target_compile_features(PUBLIC cxx_std_23)，
+#   不依赖父作用域提供编译标准；也不带 project() 以外的全局副作用，可直接引入。
+# ============================================================
+add_subdirectory(third_party/LyricParser)
+message(STATUS "lyric 版本号（Major*1000+Minor+Patch）: ${LYRIC_VERSION_COMBINED}")
+
+# ============================================================
 # 6. Qt 6.7 兼容层（强制预包含）
 #    上游 9 个 private 头用了 QPoint/QRect/QSize 却没 include 对应头文件，
 #    Qt 6.6 靠间接包含侥幸通过，Qt 6.7 的头文件传递关系变了就编不过。
@@ -143,7 +229,13 @@ endif()
 
 target_link_libraries(F-TTML-Tool PRIVATE
     Qt6::Widgets
+    Qt6::Network         # 导入 → 从网络链接
     Ela::WidgetTools     # 上游通过 ALIAS 导出的名字
+    LyricParser::lyric   # lyric 库的 ALIAS
+    # ferrous_opencc：Rust 实现的 OpenCC 静态库，只用于繁简转换。
+    # 该库的 CRT 标记为 MSVCRT（即 /MD），与静态 Qt 一致，不会撞 LNK2038。
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ferrous_opencc/ferrous_opencc.lib"
+    ntdll.lib           # Rust 静态库的传递依赖，源项目同样显式链接
 )
 
 qt_finalize_executable(F-TTML-Tool)
