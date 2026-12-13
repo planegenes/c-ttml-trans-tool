@@ -23,7 +23,7 @@
 | 从剪贴板 | ✅ |
 | 从网络链接（HTTP/HTTPS，10 秒超时） | ✅ |
 | 拖放 `.ttml` 文件到编辑区 | ✅ |
-| 从其它文件（LYS / QRC / YRC / KRC） | ⬜ 未实现，见 [待办](docs/backlog.md) |
+| 从其它文件（LYS / QRC / YRC / KRC） | ⬜ 未实现 |
 
 ### 导出与复制
 
@@ -88,7 +88,7 @@ TTML · AMLL · ASS · LRC · SPL · LYS · QRC · YRC · KRC · TXT
 | CMake | ≥ 3.21（实测 3.24.2） |
 | 构建工具 | Ninja |
 
-本项目的静态构建细节、Qt 6.7 兼容处理见 [docs/qt67-compat.md](docs/qt67-compat.md)。
+本项目的静态构建细节、Qt 6.7 兼容处理见 [AGENTS.md](AGENTS.md)。
 
 > 构建类型必须用 **Release** 或 **RelWithDebInfo** —— 静态 Qt 只提供 Release 库，`Debug` 会找不到 `Qt6Widgetsd.lib`。
 
@@ -150,10 +150,8 @@ UCRT（`api-ms-win-crt-*.dll`）从 Windows 10 起属于系统组件，无需分
 - **[ferrous-opencc](https://github.com/apoint123/ferrous-opencc)** —— 提供简繁转换能力
 - **[Lyricify](https://github.com/WXRIW/Lyricify-App)** —— 其[歌词格式文档](https://github.com/WXRIW/Lyricify-App/blob/main/docs/Lyricify%204/Lyrics.md)是 LYS / YRC / QRC 等格式规范的重要参考
 
-## 更多文档
+## 开发约定
 
-| 文档 | 内容 |
-|---|---|
-| [docs/migration-plan.md](docs/migration-plan.md) | 从 c-ttml-trans-tool 迁移的完整任务清单、控件映射与风险表 |
-| [docs/qt67-compat.md](docs/qt67-compat.md) | ElaWidgetTools 在 Qt 6.7.1 静态构建下的兼容处理与踩坑记录 |
-| [docs/backlog.md](docs/backlog.md) | 迁移完成后才着手的事项 |
+接手本项目（或让 AI agent 修改代码）之前，请先读 [AGENTS.md](AGENTS.md)。
+其中记录了那些不看代码就会踩坑的事情：ElaWindow 的堆栈层级、不能用原生 Qt 对话框、
+`parse()` 缓存的失效时机、`baseName()` 的截断陷阱、静态 Qt 的相关限制等。
