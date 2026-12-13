@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/">
+        <file>fonts/Sarasa.ttf</file>
+        <file>favicon.ico</file>
+    </qresource>
+</RCC>
