@@ -6,10 +6,30 @@
 
 ## 一、绝对不要改的地方
 
-### 1.1 两个 submodule 的源码
+### 1.1 两个 submodule 的修改边界
 
-`third_party/ElaWidgetTools` 与 `third_party/LyricParser` 都是 submodule，**一个字节都不要改**。
-所有适配都放在主仓库的 `CMakeLists.txt`、`compat/`、`src/` 里。这样 `git submodule update` 不会冲突。
+两者都是 submodule，但权限不同：
+
+| submodule | 能否修改 | 说明 |
+|---|---|---|
+| `third_party/ElaWidgetTools` | ❌ **一个字节都不要改** | 第三方库（MIT）。所有适配都放在主仓库的 `CMakeLists.txt`、`compat/`、`src/` 里，这样 `git submodule update` 不会冲突 |
+| `third_party/LyricParser` | ✅ 可以改 | 本项目作者自己的库（LGPL-3.0）。歌词格式或 ASS 输出有需求时可直接修改 |
+
+修改 LyricParser 的完整流程（缺一步别人 clone 下来就拿不到新代码）：
+
+```powershell
+cd F:\Qt\F-TTML-Tool\third_party\LyricParser
+git checkout master          # submodule 经常处在 detached HEAD，提交前先确认
+git add <改动文件>
+git commit -m "..."
+git push origin master
+
+cd F:\Qt\F-TTML-Tool
+git add third_party/LyricParser   # 更新 gitlink
+git commit -m "chore(deps): ..."
+```
+
+**注意**：submodule 被 `git submodule update` 或切换主仓库分支后很容易落到 detached HEAD，直接提交会造出游离提交，push 时需要额外指定引用。
 
 ### 1.2 ElaWidgetTools 的三处 Qt 6.7 适配
 

@@ -13,6 +13,9 @@
 
 本项目是 [c-ttml-trans-tool](https://github.com/planegenes/c-ttml-trans-tool) 的 UI 重构版：业务逻辑与歌词格式处理沿用原项目，界面层整体迁移到 ElaWidgetTools。
 
+> **分支说明**：本代码位于 `ElaWidget` 分支（也是仓库的默认分支）。
+> 仓库里其余分支 `alpha` / `beta` / `release` 属于原版 c-ttml-trans-tool，与本项目的 UI 无关。
+
 ## 功能
 
 ### 导入
@@ -95,12 +98,15 @@ TTML · AMLL · ASS · LRC · SPL · LYS · QRC · YRC · KRC · TXT
 ### 命令
 
 ```powershell
-git clone --recurse-submodules <repo>
+# 仓库默认分支就是 ElaWidget，普通 clone 即可；显式指定更稳妥
+git clone --recurse-submodules -b ElaWidget git@github.com:planegenes/c-ttml-trans-tool.git F-TTML-Tool
 cd F-TTML-Tool
 
 cmd /c """D:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"" && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=D:/Qt/6.7.1-static"
 cmd /c """D:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"" && cmake --build build --parallel 12"
 ```
+
+`--recurse-submodules` 不能省，否则 `third_party/` 下两个目录为空，CMake 会在配置阶段报「缺少子模块」。
 
 `vcvars64.bat` 那层不能省：Ninja 生成器不会自动注入 MSVC 的头文件与库搜索路径。
 
