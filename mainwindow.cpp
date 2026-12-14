@@ -315,17 +315,26 @@ void MainWindow::initMenuBar() {
     menuBar->addMenu(menuMeta);
 
     // 小工具
+    // 按「是否修改编辑器内容」分两区，中间用分割线隔开：
+    // 上半区只读（结果写剪贴板）；下半区会改写编辑器里的 TTML，有副作用。
     auto* menuTools = new ElaMenu(QStringLiteral("小工具"), this);
+
+    // —— 不修改内容 ——
     // 源 .ui 里 getFilename 的 text 是「生成文件名」，toolTip 才是「生成符合 db 要求的文件名」
     auto* generateFilenameAction =
         addHandledAction(menuTools, QStringLiteral("生成文件名"), &MainWindow::onGenerateFilename);
     generateFilenameAction->setToolTip(QStringLiteral("生成符合 db 要求的文件名"));
-    addHandledAction(menuTools, QStringLiteral("格式化时间戳"), &MainWindow::onFormatTime);
     auto* dbCommandAction = addHandledAction(menuTools, QStringLiteral("复制生成命令"), &MainWindow::onCopyDbCommand);
     dbCommandAction->setToolTip(QStringLiteral("复制 powershell 命令用于写入到 db 对应文件中"));
     addHandledAction(menuTools, QStringLiteral("复制生成命令(Git)"), &MainWindow::onCopyGitCommitCommand);
+
+    menuTools->addSeparator();
+
+    // —— 会修改编辑器内容 ——
+    addHandledAction(menuTools, QStringLiteral("格式化时间戳"), &MainWindow::onFormatTime);
     addHandledAction(menuTools, QStringLiteral("翻译/音译转逐行"), &MainWindow::onToLineTrans);
     addHandledAction(menuTools, QStringLiteral("移除标注"), &MainWindow::onRemoveRuby);
+
     menuBar->addMenu(menuTools);
 
     // 配置：Github ID 在这里
