@@ -18,7 +18,7 @@
 #include "src/ui/select_dialog.h"
 #include "src/ui/time_format_dialog.h"
 #include "src/ui/ttml_editor.h"
-#include "src/utils/lyric_codec.h"
+#include "src/utils/krc_codec_cpp.hpp"
 #include "src/utils/misc.h"
 #include "src/utils/opencc_converter.h"
 #include "src/utils/qq_music.h"
@@ -293,13 +293,10 @@ void MainWindow::initMenuBar() {
     addHandledAction(menuConvert, QStringLiteral("繁转简"), &MainWindow::onToSimplified);
     menuBar->addMenu(menuConvert);
 
-    // 歌词编解码：KRC（加密二进制）与 QRC（明文 XML）各自的解码 / 编码
+    // 歌词编解码：KRC（加密二进制）
     auto* menuCodec = new ElaMenu(QStringLiteral("歌词编解码"), this);
     addHandledAction(menuCodec, QStringLiteral("KRC 解码"), &MainWindow::onDecodeKrc);
     addHandledAction(menuCodec, QStringLiteral("KRC 编码"), &MainWindow::onEncodeKrc);
-    menuCodec->addSeparator();
-    addHandledAction(menuCodec, QStringLiteral("QRC 解码"), &MainWindow::onDecodeQrc);
-    addHandledAction(menuCodec, QStringLiteral("QRC 编码"), &MainWindow::onEncodeQrc);
     menuBar->addMenu(menuCodec);
 
     // 元数据
@@ -1075,18 +1072,47 @@ void MainWindow::onDecodeKrc() {
         return;
     }
 
-    setEditorText(QString::fromUtf8(plain));
-    _statusBar->showMessage(QStringLiteral("KRC 解码完成：%1（%2 字节 → %3 字符）")
-                                .arg(QFileInfo(path).fileName())
-                                .arg(raw.size())
-                                .arg(QString::fromUtf8(plain).size()),
-                            5000);
+    // 解码结果不进编辑器，直接写到源文件旁的 <原名>.decode.krc
+    // 后续「KRC 编码」可直接选这份文件，默认输出为 <原名>.encode.krc
+    const QFileInfo srcInfo(path);
+    const auto decodePath =
+        srcInfo.absoluteDir().absoluteFilePath(srcInfo.completeBaseName() + QStringLiteral(".decode.krc"));
+
+    QFile out(decodePath);
+    const bool saved = out.open(QIODevice::WriteOnly) and out.write(plain) == plain.size();
+
+    if (saved) {
+        _statusBar->showMessage(QStringLiteral("KRC 解码完成：%1（%2 字节 → %3 字符）→ %4")
+                                    .arg(srcInfo.fileName())
+                                    .arg(raw.size())
+                                    .arg(QString::fromUtf8(plain).size())
+                                    .arg(QFileInfo(decodePath).fileName()),
+                                5000);
+    } else {
+        _statusBar->showMessage(QStringLiteral("KRC 解码完成，但写入 %1 失败").arg(decodePath), 5000);
+    }
 }
 
 void MainWindow::onEncodeKrc() {
-    const auto text = _editor->toPlainText();
+    // 源文件而不是编辑器：编辑器里放的是 TTML，不是 KRC 的明文
+    const auto srcPath = QFileDialog::getOpenFileName(this,
+                                                      QStringLiteral("选择要编码的文件"),
+                                                      QString(),
+                                                      QStringLiteral("KuGou Lyrics File (*.krc);;所有文件 (*)"));
+    if (srcPath.isEmpty()) {
+        _statusBar->showMessage(QStringLiteral("未选择文件"), 3000);
+        return;
+    }
+
+    QFile in(srcPath);
+    if (not in.open(QIODevice::ReadOnly)) {
+        _statusBar->showMessage(QStringLiteral("无法打开文件：%1").arg(srcPath), 5000);
+        return;
+    }
+
+    const auto text = QString::fromUtf8(in.readAll());
     if (text.isEmpty()) {
-        _statusBar->showMessage(QStringLiteral("编辑器为空，无法编码"), 3000);
+        _statusBar->showMessage(QStringLiteral("源文件为空，无法编码"), 3000);
         return;
     }
 
@@ -1097,9 +1123,18 @@ void MainWindow::onEncodeKrc() {
         return;
     }
 
+    // 默认输出名：源文件名去掉扩展名，再剥掉已有的 .decode / .encode 尾巴，
+    // 然后拼上 .encode.krc。往返多次也不会越拼越长。
+    const QFileInfo srcInfo(srcPath);
+    auto baseName = srcInfo.completeBaseName();
+    while (baseName.endsWith(QStringLiteral(".decode")) or baseName.endsWith(QStringLiteral(".encode"))) {
+        baseName.chop(7); // ".decode" 与 ".encode" 均为 7 个字符
+    }
+    const auto defaultOut = srcInfo.absoluteDir().absoluteFilePath(baseName + QStringLiteral(".encode.krc"));
+
     const auto path = QFileDialog::getSaveFileName(this,
                                                    QStringLiteral("保存 KRC 文件"),
-                                                   QStringLiteral("lyric.krc"),
+                                                   defaultOut,
                                                    QStringLiteral("KuGou Lyrics File (*.krc)"));
     if (path.isEmpty()) {
         _statusBar->showMessage(QStringLiteral("未选择文件"), 3000);
@@ -1116,66 +1151,6 @@ void MainWindow::onEncodeKrc() {
 
     _statusBar->showMessage(
         QStringLiteral("KRC 编码完成：%1（%2 字节）").arg(QFileInfo(path).fileName()).arg(encoded.size()), 4000);
-}
-
-// ---------------------------------------------------------------------------
-// 歌词编解码：QRC（明文 XML，解码=剥壳，编码=套壳）
-// ---------------------------------------------------------------------------
-void MainWindow::onDecodeQrc() {
-    const auto path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("选择 QRC 文件"), QString(), QStringLiteral("QQ Music Lyrics File (*.qrc)"));
-    if (path.isEmpty()) {
-        _statusBar->showMessage(QStringLiteral("未选择文件"), 3000);
-        return;
-    }
-
-    QFile file(path);
-    if (not file.open(QIODevice::ReadOnly)) {
-        _statusBar->showMessage(QStringLiteral("无法打开文件：%1").arg(path), 5000);
-        return;
-    }
-
-    const auto raw = file.readAll();
-
-    QString error;
-    const auto content = tool::utils::decodeQrc(raw, &error);
-    if (content.isEmpty()) {
-        _statusBar->showMessage(QStringLiteral("QRC 解码失败：%1").arg(error), 5000);
-        return;
-    }
-
-    setEditorText(content);
-    _statusBar->showMessage(
-        QStringLiteral("QRC 解码完成：%1（%2 字符）").arg(QFileInfo(path).fileName()).arg(content.size()), 5000);
-}
-
-void MainWindow::onEncodeQrc() {
-    const auto text = _editor->toPlainText();
-    if (text.isEmpty()) {
-        _statusBar->showMessage(QStringLiteral("编辑器为空，无法编码"), 3000);
-        return;
-    }
-
-    const auto path = QFileDialog::getSaveFileName(this,
-                                                   QStringLiteral("保存 QRC 文件"),
-                                                   QStringLiteral("lyric.qrc"),
-                                                   QStringLiteral("QQ Music Lyrics File (*.qrc)"));
-    if (path.isEmpty()) {
-        _statusBar->showMessage(QStringLiteral("未选择文件"), 3000);
-        return;
-    }
-
-    const auto encoded = tool::utils::encodeQrc(text);
-
-    QFile file(path);
-    if (not file.open(QIODevice::WriteOnly)) {
-        _statusBar->showMessage(QStringLiteral("无法写入文件：%1").arg(path), 5000);
-        return;
-    }
-    file.write(encoded);
-
-    _statusBar->showMessage(
-        QStringLiteral("QRC 编码完成：%1（%2 字节）").arg(QFileInfo(path).fileName()).arg(encoded.size()), 4000);
 }
 
 // ---------------------------------------------------------------------------

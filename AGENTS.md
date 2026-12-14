@@ -196,19 +196,22 @@ clang-format --dry-run --Werror --style=file src\utils\misc.cpp
 
 ## 六、私有实现
 
-歌词编解码（KRC 加解密 / QRC 封装）的**实现**不随仓库分发：
+歌词编解码（KRC）的**实现**不随仓库分发：
 
-```
-本地私有实现                     真实实现，被 .gitignore 排除，独立私有仓库管理
-src/utils/lyric_codec.h          公开接口（只有函数签名）
-src/utils/lyric_codec_stub.cpp   仓库里的空槽位实现
-```
+| 项 | 内容 |
+|---|---|
+| 公开接口 | `src/utils/krc_codec.h`（纯 C，不含任何 Qt 类型） |
+| C++ 便利包装 | `src/utils/krc_codec_cpp.hpp`（inline，无额外编译单元） |
+| 仓库里的空槽位 | `src/utils/krc_codec_stub.cpp` |
+| 技术本质 | 二进制：`krc1` 头 + XOR 加密的 zlib 流 |
+| 主要依赖 | `qCompress` / `qUncompress` / `<QtEndian>` |
 
-CMake 用 `EXISTS` 检测 `本地私有实现` 并二选一，**调用方不需要任何条件编译**。空槽位构建下菜单项照常可见，点击时提示「此构建未包含编解码实现」。
+CMake 用 `fttml_pick_codec(krc)` 做二选一，**调用方不需要任何条件编译**。
+空槽位构建下菜单项照常可见，点击时提示「此构建未包含 KRC 实现」。
 
-改动函数签名时必须同步更新三处：头文件、空槽位、私有实现。
+改动函数签名时必须同步更新头文件与空槽位（若本地持有实现也需同步）。
 
-**风险**：本地私有实现目录已加入 `.gitignore`，因此在主仓库执行 `git clean -xfd` 会删掉它。操作前确认私有仓库已提交并推送。
+**风险**：本地私有实现目录已加入 `.gitignore`，因此在主仓库执行 `git clean -xfd` 会把它删掉。操作前确认已另存并提交到私有上游。
 
 ---
 

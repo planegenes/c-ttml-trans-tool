@@ -19,7 +19,7 @@ compile_commands.json
 .vscode/
 
 # 私有实现（不随仓库分发）
-# 例：private/lyric_codec.cpp 是歌词编解码的真实实现，仓库里只提交
-# src/utils/lyric_codec_stub.cpp 空槽位，CMake 会自动二选一。
+# 例：private/krc_codec.cpp 是歌词编解码的真实实现，仓库里只提交
+# src/utils/krc_codec_stub.cpp 空槽位，CMake 会自动二选一。
 /private/
 

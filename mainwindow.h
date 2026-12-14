@@ -106,8 +106,6 @@ private:
     // ---- 歌词编解码 ----
     void onDecodeKrc();
     void onEncodeKrc();
-    void onDecodeQrc();
-    void onEncodeQrc();
 
     // ---- 导出 ----
     void onExportTTML();

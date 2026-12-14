@@ -56,21 +56,27 @@ endif()
 message(STATUS "F-TTML-Tool: Qt ${QT_VERSION} @ ${QT6_INSTALL_PREFIX}")
 
 # ============================================================
-# 2b. 歌词编解码：私有实现 / 空槽位二选一
-#   真实实现位于 private/lyric_codec.cpp，该目录被 .gitignore 排除，
-#   不随仓库分发；仓库里只有 src/utils/lyric_codec_stub.cpp 空槽位。
-#   两个文件实现同一组函数，调用方无需任何条件编译。
-#   必须在 qt_add_executable 之前决定，因为源文件列表要引用这个变量。
+# 2b. 歌词编解码：在「本地私有实现 / 空槽位」之间二选一
+#   核心接口是纯 C 的（src/utils/krc_codec.h，不含任何 Qt 类型），
+#   对应的 C++ 便利包装在 krc_codec_cpp.hpp（inline，无额外编译单元）。
+#   真实实现在 private/（被 .gitignore 排除，不随仓库分发），
+#   仓库里只有 src/utils/*_codec_stub.cpp。
+#   必须在 qt_add_executable 之前决定，因为源文件列表要引用这两个变量。
 # ============================================================
-set(_fttml_lyric_codec_source "${CMAKE_CURRENT_SOURCE_DIR}/src/utils/lyric_codec_stub.cpp")
-set(_fttml_lyric_codec_private "${CMAKE_CURRENT_SOURCE_DIR}/private/lyric_codec.cpp")
+function(fttml_pick_codec name)
+    set(_stub "${CMAKE_CURRENT_SOURCE_DIR}/src/utils/${name}_codec_stub.cpp")
+    set(_private "${CMAKE_CURRENT_SOURCE_DIR}/private/${name}_codec.cpp")
 
-if(EXISTS "${_fttml_lyric_codec_private}")
-    set(_fttml_lyric_codec_source "${_fttml_lyric_codec_private}")
-    message(STATUS "歌词编解码：使用私有实现 private/lyric_codec.cpp")
-else()
-    message(STATUS "歌词编解码：未找到私有实现，使用空槽位（菜单项会提示功能未提供）")
-endif()
+    if(EXISTS "${_private}")
+        set(${name}_codec_source "${_private}" PARENT_SCOPE)
+        message(STATUS "歌词编解码(${name})：使用私有实现 private/${name}_codec.cpp")
+    else()
+        set(${name}_codec_source "${_stub}" PARENT_SCOPE)
+        message(STATUS "歌词编解码(${name})：未找到私有实现，使用空槽位（对应菜单项会提示功能未提供）")
+    endif()
+endfunction()
+
+fttml_pick_codec(krc)
 
 # ============================================================
 # 3. 主程序
@@ -87,8 +93,9 @@ qt_add_executable(F-TTML-Tool
     src/config/app_config.h
     src/utils/misc.cpp
     src/utils/misc.h
-    src/utils/lyric_codec.h
-    ${_fttml_lyric_codec_source}
+    src/utils/krc_codec.h
+    src/utils/krc_codec_cpp.hpp
+    ${krc_codec_source}
     src/utils/opencc_converter.cpp
     src/utils/opencc_converter.h
     src/utils/http_client.cpp
