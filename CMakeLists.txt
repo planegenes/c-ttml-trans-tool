@@ -197,7 +197,7 @@ set(CMAKE_CXX_STANDARD "${_fttml_cxx_standard_backup}")
 
 # ============================================================
 # 5c. 引入 lyric 歌词解析库
-#   与 ttml-tool 锁定同一 commit（e68a7af）。
+#   当前锁定 1.6.1（gitlink 指向 third_party/LyricParser 的 commit）。
 #   它的 CMakeLists 自己声明 cmake_minimum_required(3.20)、
 #   add_library(lyric STATIC) 与 target_compile_features(PUBLIC cxx_std_23)，
 #   不依赖父作用域提供编译标准；也不带 project() 以外的全局副作用，可直接引入。
