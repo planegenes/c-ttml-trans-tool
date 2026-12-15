@@ -122,6 +122,30 @@ QString compressStatusText(lyric::utils::Status status) {
     }
     return QStringLiteral("压缩失败");
 }
+
+// 其他格式解析失败时的可读原因
+QString importStatusText(const LyricObject::Status status) {
+    switch (status) {
+        case LyricObject::Status::InvalidFormat:
+            return QStringLiteral("无法解析格式");
+        case LyricObject::Status::InvalidStructure:
+            return QStringLiteral("结构错误");
+        case LyricObject::Status::InvalidTimeFormat:
+            return QStringLiteral("时间戳格式错误");
+        case LyricObject::Status::Success:
+            break;
+    }
+    return QStringLiteral("未知错误");
+}
+
+// 读 UTF-8 文本文件（不存在或打不开返回空串）
+QString readUtf8File(const QString& path) {
+    QFile file(path);
+    if (not file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    return QString::fromUtf8(file.readAll());
+}
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent) : ElaWindow(parent) {
@@ -243,12 +267,12 @@ void MainWindow::initMenuBar() {
     // 导入
     auto* menuInput = new ElaMenu(QStringLiteral("导入"), this);
     auto* menuFromOther = new ElaMenu(QStringLiteral("从其它文件"), this);
-    // 源项目里 on_fromLYS/QRC/YRC 三个槽的函数体是空的，fromKRC 甚至没有绑定槽，
-    // 所以这四项保持占位，不凭空实现。
-    addStub(menuFromOther, QStringLiteral("LYS"), QStringLiteral("fromLYS"));
-    addStub(menuFromOther, QStringLiteral("QRC"), QStringLiteral("fromQRC"));
-    addStub(menuFromOther, QStringLiteral("YRC"), QStringLiteral("fromYRC"));
-    addStub(menuFromOther, QStringLiteral("KRC"), QStringLiteral("fromKRC"));
+    // 源项目里 on_fromLYS/QRC/YRC 三个槽的函数体是空的，fromKRC 甚至没有绑定槽；
+    // 这里按导出的逆向逻辑补上实现（解析成 LyricObject 再转成 TTML 进编辑器）。
+    addHandledAction(menuFromOther, QStringLiteral("LYS"), &MainWindow::onImportFromLYS);
+    addHandledAction(menuFromOther, QStringLiteral("QRC"), &MainWindow::onImportFromQRC);
+    addHandledAction(menuFromOther, QStringLiteral("YRC"), &MainWindow::onImportFromYRC);
+    addHandledAction(menuFromOther, QStringLiteral("KRC"), &MainWindow::onImportFromKRC);
     menuInput->addMenu(menuFromOther);
     addHandledAction(menuInput, QStringLiteral("从 TTML 文件"), &MainWindow::onImportFromFile);
     addHandledAction(menuInput, QStringLiteral("从剪贴板"), &MainWindow::onImportFromClipboard);
@@ -538,13 +562,134 @@ void MainWindow::onCopyGitCommitCommand() {
 
 // ---------------------------------------------------------------------------
 // 导入
-//   源项目 fromLYS / fromQRC / fromYRC / fromKRC 均为未实现（前三个函数体是空的，
-//   fromKRC 连槽都没绑），所以这里只迁移真正有实现的三条。
+//   源项目的 fromLYS / QRC / YRC / KRC 均为未实现（前三个函数体是空的，
+//   fromKRC 连槽都没绑），这里按各格式 to*() 的逆向逻辑补上：
+//   读文件 → LyricObject::fromXXX() → toTTML() → setEditorText()。
+//   之后 parse() / 导出 / 复制 / 小工具 等全部照常工作。
 // ---------------------------------------------------------------------------
 void MainWindow::setEditorText(const QString& text) {
     // 源项目写法就是 clear() + setPlainText()，两步都会触发 textChanged
     _editor->clear();
     _editor->setPlainText(text);
+}
+
+void MainWindow::onImportFromLYS() {
+    const auto path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("选择 LYS 文件"), QString(), QStringLiteral("Lyricify Syllable File (*.lys)"));
+    if (path.isEmpty()) {
+        _statusBar->showMessage(QStringLiteral("未选择文件"), 3000);
+        return;
+    }
+
+    const auto text = readUtf8File(path);
+    if (text.isEmpty()) {
+        _statusBar->showMessage(QStringLiteral("无法打开文件：%1").arg(path), 5000);
+        return;
+    }
+
+    // 导出侧生成的翻译副文件：<dest>_trans.lrc
+    const QFileInfo info(path);
+    const auto trans =
+        readUtf8File(info.absoluteDir().absoluteFilePath(info.completeBaseName() + QStringLiteral("_trans.lrc")));
+
+    auto [lyric, status] = LyricObject::fromLYS(text, trans);
+    if (status != LyricObject::Status::Success) {
+        _statusBar->showMessage(QStringLiteral("LYS 导入失败：%1").arg(importStatusText(status)), 5000);
+        return;
+    }
+
+    const auto ttml = lyric.toTTML();
+    setEditorText(ttml);
+    _statusBar->showMessage(QStringLiteral("已导入 %1（%2 字符）").arg(info.fileName()).arg(ttml.length()), 5000);
+}
+
+void MainWindow::onImportFromQRC() {
+    const auto path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("选择 QRC 文件"), QString(), QStringLiteral("QQ Music Lyrics File (*.qrc)"));
+    if (path.isEmpty()) {
+        _statusBar->showMessage(QStringLiteral("未选择文件"), 3000);
+        return;
+    }
+
+    const auto text = readUtf8File(path);
+    if (text.isEmpty()) {
+        _statusBar->showMessage(QStringLiteral("无法打开文件：%1").arg(path), 5000);
+        return;
+    }
+
+    // 导出侧生成的副文件：<base>.translrc / <base>.romaqrc
+    const QFileInfo info(path);
+    const auto dir = info.absoluteDir();
+    const auto base = info.completeBaseName();
+    const auto trans = readUtf8File(dir.absoluteFilePath(base + QStringLiteral(".translrc")));
+    const auto roma = readUtf8File(dir.absoluteFilePath(base + QStringLiteral(".romaqrc")));
+
+    auto [lyric, status] = LyricObject::fromQRC(text, trans, roma);
+    if (status != LyricObject::Status::Success) {
+        _statusBar->showMessage(QStringLiteral("QRC 导入失败：%1").arg(importStatusText(status)), 5000);
+        return;
+    }
+
+    const auto ttml = lyric.toTTML();
+    setEditorText(ttml);
+    _statusBar->showMessage(QStringLiteral("已导入 %1（%2 字符）").arg(info.fileName()).arg(ttml.length()), 5000);
+}
+
+void MainWindow::onImportFromYRC() {
+    const auto path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("选择 YRC 文件"), QString(), QStringLiteral("Netease Cloud Music Lyrics File (*.yrc)"));
+    if (path.isEmpty()) {
+        _statusBar->showMessage(QStringLiteral("未选择文件"), 3000);
+        return;
+    }
+
+    const auto text = readUtf8File(path);
+    if (text.isEmpty()) {
+        _statusBar->showMessage(QStringLiteral("无法打开文件：%1").arg(path), 5000);
+        return;
+    }
+
+    const QFileInfo info(path);
+    const auto trans =
+        readUtf8File(info.absoluteDir().absoluteFilePath(info.completeBaseName() + QStringLiteral("_trans.lrc")));
+
+    auto [lyric, status] = LyricObject::fromYRC(text, trans);
+    if (status != LyricObject::Status::Success) {
+        _statusBar->showMessage(QStringLiteral("YRC 导入失败：%1").arg(importStatusText(status)), 5000);
+        return;
+    }
+
+    const auto ttml = lyric.toTTML();
+    setEditorText(ttml);
+    _statusBar->showMessage(QStringLiteral("已导入 %1（%2 字符）").arg(info.fileName()).arg(ttml.length()), 5000);
+}
+
+void MainWindow::onImportFromKRC() {
+    // 这里不做解密：KRC 的加解密实现属于私有侧，导入只处理明文 KRC。
+    // 加密的 .krc 请先用「歌词编解码 → KRC 解码」解成明文再导入。
+    const auto path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("选择 KRC 文件"), QString(), QStringLiteral("KuGou Lyrics File (*.krc)"));
+    if (path.isEmpty()) {
+        _statusBar->showMessage(QStringLiteral("未选择文件"), 3000);
+        return;
+    }
+
+    const auto text = readUtf8File(path);
+    if (text.isEmpty()) {
+        _statusBar->showMessage(QStringLiteral("无法打开文件：%1").arg(path), 5000);
+        return;
+    }
+
+    auto [lyric, status] = LyricObject::fromKRC(text);
+    if (status != LyricObject::Status::Success) {
+        _statusBar->showMessage(QStringLiteral("KRC 导入失败：%1").arg(importStatusText(status)), 5000);
+        return;
+    }
+
+    const auto ttml = lyric.toTTML();
+    setEditorText(ttml);
+    _statusBar->showMessage(QStringLiteral("已导入 %1（%2 字符）").arg(QFileInfo(path).fileName()).arg(ttml.length()),
+                            5000);
 }
 
 void MainWindow::onImportFromFile() {

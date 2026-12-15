@@ -61,6 +61,10 @@ private:
     void onEditorTextChanged();
 
     // ---- 导入 ----
+    void onImportFromLYS();
+    void onImportFromQRC();
+    void onImportFromYRC();
+    void onImportFromKRC();
     void onImportFromFile();
     void onImportFromClipboard();
     void onImportFromUrl();
