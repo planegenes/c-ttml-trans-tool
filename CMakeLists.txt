@@ -2,13 +2,11 @@ cmake_minimum_required(VERSION 3.21)
 
 project(F-TTML-Tool VERSION 1.0.0 LANGUAGES CXX)
 
-# version.rc.in 需要四个版本字段；CMake 的 project(VERSION) 只给 MAJOR/MINOR/PATCH，
-# TWEAK 留空会生成 "FILEVERSION 0,1,0," 这种非法资源，所以补个 0。
-if(NOT PROJECT_VERSION_TWEAK)
-    set(PROJECT_VERSION_TWEAK 0)
-endif()
+# 第四位版本号（TWEAK）用 LyricParser 的组合版本（Major*1000+Minor+Patch），
+# 与旧版 ttml-tool 的 4 段式版本（如 1.23.22.1006）保持一致。
+# LYRIC_VERSION_COMBINED 要等 add_subdirectory(third_party/LyricParser) 之后才有，
+# 所以 version.rc 的 configure_file 放到第 5c 节去做。
 string(TIMESTAMP CURRENT_YEAR "%Y")
-configure_file(version.rc.in version.rc @ONLY)
 
 # ============================================================
 # 0. 子模块存在性检查
@@ -204,13 +202,20 @@ set(CMAKE_CXX_STANDARD "${_fttml_cxx_standard_backup}")
 
 # ============================================================
 # 5c. 引入 lyric 歌词解析库
-#   当前锁定 1.6.1（gitlink 指向 third_party/LyricParser 的 commit）。
+#   当前锁定 1.8.0（gitlink 指向 third_party/LyricParser 的 commit）。
 #   它的 CMakeLists 自己声明 cmake_minimum_required(3.20)、
 #   add_library(lyric STATIC) 与 target_compile_features(PUBLIC cxx_std_23)，
 #   不依赖父作用域提供编译标准；也不带 project() 以外的全局副作用，可直接引入。
 # ============================================================
 add_subdirectory(third_party/LyricParser)
 message(STATUS "lyric 版本号（Major*1000+Minor+Patch）: ${LYRIC_VERSION_COMBINED}")
+
+# 拼出 4 段式版本号：主版本 1.0.0 + lyric 组合版本（第四位，TWEAK），
+# 然后生成 version.rc（资源里的 FILEVERSION / PRODUCTVERSION / 字符串版本）。
+set(PROJECT_VERSION "${PROJECT_VERSION}.${LYRIC_VERSION_COMBINED}")
+set(PROJECT_VERSION_TWEAK "${LYRIC_VERSION_COMBINED}")
+message(STATUS "F-TTML-Tool version: ${PROJECT_VERSION}")
+configure_file(version.rc.in version.rc @ONLY)
 
 # ============================================================
 # 6. Qt 6.7 兼容层（强制预包含）
