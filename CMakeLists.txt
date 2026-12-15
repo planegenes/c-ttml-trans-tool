@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(F-TTML-Tool VERSION 0.1.0 LANGUAGES CXX)
+project(F-TTML-Tool VERSION 1.0.0 LANGUAGES CXX)
 
 # version.rc.in 需要四个版本字段；CMake 的 project(VERSION) 只给 MAJOR/MINOR/PATCH，
 # TWEAK 留空会生成 "FILEVERSION 0,1,0," 这种非法资源，所以补个 0。

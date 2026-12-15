@@ -146,6 +146,17 @@ QString readUtf8File(const QString& path) {
     }
     return QString::fromUtf8(file.readAll());
 }
+
+// 替换编辑器文本并尽量保持垂直滚动位置（按比例），避免 setPlainText 后跳回顶部
+void setEditorPlainTextKeepScroll(TtmlEditor* editor, const QString& text) {
+    auto* scrollBar = editor->verticalScrollBar();
+    const bool canRestore = scrollBar and scrollBar->isVisible() and scrollBar->maximum() > 0;
+    const double ratio = canRestore ? static_cast<double>(scrollBar->value()) / scrollBar->maximum() : 0.0;
+    editor->setPlainText(text);
+    if (canRestore) {
+        scrollBar->setValue(static_cast<int>(ratio * scrollBar->maximum()));
+    }
+}
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent) : ElaWindow(parent) {
@@ -1718,20 +1729,45 @@ bool MainWindow::convertTextNodes(const tool::utils::OpenCCConverter& converter)
     // QDomDocument 继承 QDomNode，可以直接传引用
     transformTextNodes(document, converter);
 
-    _editor->setPlainText(document.toString(-1));
+    setEditorPlainTextKeepScroll(_editor, document.toString(-1));
     return true;
 }
 
-void MainWindow::onToTraditional() {
-    if (convertTextNodes(*_s2tConverter)) {
-        _statusBar->showMessage(QStringLiteral("已简转繁"), 3000);
+// 繁简转换：
+//   优先走「与现成的简繁翻译互换」——TTML 里若已有目标文字的翻译（逐字 or 逐行），
+//   就按时间戳/字符顺序把原文和译文对调，并交换 <tt> 与 translation 的 xml:lang，
+//   避免 OpenCC 词级转换把歌名、人名改错。
+//   找不到对应翻译时，回退到原来的 OpenCC 整段转换。
+void MainWindow::convertScript(const bool to_traditional) {
+    const auto text = _editor->toPlainText();
+    if (text.isEmpty()) {
+        _statusBar->showMessage(QStringLiteral("编辑器为空"), 3000);
+        return;
+    }
+
+    const auto [compressed, compressStatus] = lyric::utils::compressTtml(text);
+    if (compressStatus == lyric::utils::Status::Success) {
+        auto [lyric, status] = LyricObject::fromTTML(compressed);
+        if (status == LyricObject::Status::Success and lyric.convertByTranslation(to_traditional)) {
+            setEditorPlainTextKeepScroll(_editor, lyric.toTTML());
+            _statusBar->showMessage(to_traditional ? QStringLiteral("已简转繁（与翻译互换）")
+                                                   : QStringLiteral("已繁转简（与翻译互换）"),
+                                    3000);
+            return;
+        }
+    }
+
+    if (convertTextNodes(to_traditional ? *_s2tConverter : *_t2sConverter)) {
+        _statusBar->showMessage(to_traditional ? QStringLiteral("已简转繁") : QStringLiteral("已繁转简"), 3000);
     }
 }
 
+void MainWindow::onToTraditional() {
+    convertScript(true);
+}
+
 void MainWindow::onToSimplified() {
-    if (convertTextNodes(*_t2sConverter)) {
-        _statusBar->showMessage(QStringLiteral("已繁转简"), 3000);
-    }
+    convertScript(false);
 }
 
 // ---------------------------------------------------------------------------

@@ -142,6 +142,7 @@ private:
     // 把编辑器内容当作 XML 解析后，对一个转换器遍历所有文本节点并替换。
     // 返回 false 表示 XML 解析失败（此时编辑器内容不变）。
     bool convertTextNodes(const tool::utils::OpenCCConverter& converter);
+    void convertScript(bool to_traditional);
 
     // 拖入 .ttml 文件
     void onTtmlFileDropped(const QString& filePath);
