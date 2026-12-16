@@ -1745,19 +1745,28 @@ void MainWindow::convertScript(const bool to_traditional) {
         return;
     }
 
+    const auto& converter = to_traditional ? *_s2tConverter : *_t2sConverter;
+
     const auto [compressed, compressStatus] = lyric::utils::compressTtml(text);
     if (compressStatus == lyric::utils::Status::Success) {
         auto [lyric, status] = LyricObject::fromTTML(compressed);
-        if (status == LyricObject::Status::Success and lyric.convertByTranslation(to_traditional)) {
-            setEditorPlainTextKeepScroll(_editor, lyric.toTTML());
-            _statusBar->showMessage(to_traditional ? QStringLiteral("已简转繁（与翻译互换）")
-                                                   : QStringLiteral("已繁转简（与翻译互换）"),
-                                    3000);
-            return;
+        if (status == LyricObject::Status::Success) {
+            // 优先与现成翻译互换；没有对应翻译时用 OpenCC 生成一份目标文字的逐字翻译再互换
+            const bool converted = converter.isValid()
+                ? lyric.convertByTranslation(
+                      to_traditional, [&converter](const QString& input) { return converter.convert(input); })
+                : lyric.convertByTranslation(to_traditional);
+
+            if (converted) {
+                setEditorPlainTextKeepScroll(_editor, lyric.toTTML());
+                _statusBar->showMessage(to_traditional ? QStringLiteral("已简转繁") : QStringLiteral("已繁转简"),
+                                        3000);
+                return;
+            }
         }
     }
 
-    if (convertTextNodes(to_traditional ? *_s2tConverter : *_t2sConverter)) {
+    if (convertTextNodes(converter)) {
         _statusBar->showMessage(to_traditional ? QStringLiteral("已简转繁") : QStringLiteral("已繁转简"), 3000);
     }
 }
