@@ -26,6 +26,10 @@ httpPost(const QUrl& url, const QByteArray& data, const QString& contentType, in
 
 // 给 GET/POST 设置一份浏览器 UA —— 部分站点会拒绝无 UA 或非浏览器的请求
 void setHttpUserAgent(const QString& userAgent);
+
+// 按 AppConfig 里的代理设置应用全局 QNetworkProxy（作用于所有 QNetworkAccessManager）。
+// 应在启动时以及修改代理配置后调用。
+void applyProxyFromConfig();
 } // namespace tool::utils
 
 #endif // FTTMLTOOL_UTILS_HTTP_CLIENT_H

@@ -16,6 +16,13 @@ public:
     QString githubId() const;
     void setGithubId(const QString& id);
 
+    // 网络代理：proxy_mode 取 "none" / "system" / "manual"，默认 "system"（跟随系统）
+    [[nodiscard]] QString proxyMode() const;
+    void setProxyMode(const QString& mode);
+    // 手动模式的代理地址，如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080
+    [[nodiscard]] QString proxyUrl() const;
+    void setProxyUrl(const QString& url);
+
     QString filePath() const;
 
 private:

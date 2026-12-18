@@ -36,6 +36,7 @@
 TTML · AMLL · ASS · LRC · SPL · LYS · QRC · YRC · KRC · TXT
 ```
 
+- KRC 导出可分别选择翻译和音译语言（或不导出），逐字音译写入内嵌的 `language` 数据
 - LRC 可额外选择音译或翻译语言一并写入
 - LYS / YRC 会按需生成 `<主文件名>_trans.lrc` 翻译副文件
 - QRC 会按需生成 `.translrc` 与 `.romaqrc` 两个副文件，每项都可选「不导出」
@@ -80,6 +81,8 @@ TTML · AMLL · ASS · LRC · SPL · LYS · QRC · YRC · KRC · TXT
 ### 配置
 
 `Github ID` 保存在 exe 同目录的 `settings.ini`，供「生成文件名」「复制生成命令」使用。
+
+「代理方式」支持不使用、跟随系统（默认）、手动；「代理链接」支持 `http://主机:端口` 与 `socks5://主机:端口`。设置保存为 `proxy_mode` / `proxy_url`，立即应用于网络链接导入和 QQ 音乐查询。取消输入不会修改已有地址，留空确认可以清除地址。
 
 「复制生成命令」生成的 PowerShell 会通过命名管道 `C_TTML_TOOL` 从本程序读取编辑器内容，写入 `raw-lyrics/<时间戳>-<github_id>-<随机串>.ttml`。
 

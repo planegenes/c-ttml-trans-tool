@@ -32,4 +32,21 @@ void AppConfig::setGithubId(const QString& id) {
     _settings.sync();
 }
 
+QString AppConfig::proxyMode() const {
+    const auto mode = _settings.value(QStringLiteral("proxy_mode")).toString();
+    return mode.isEmpty() ? QStringLiteral("system") : mode;
+}
+
+void AppConfig::setProxyMode(const QString& mode) {
+    _settings.setValue(QStringLiteral("proxy_mode"), mode);
+    _settings.sync();
+}
+
+QString AppConfig::proxyUrl() const { return _settings.value(QStringLiteral("proxy_url")).toString(); }
+
+void AppConfig::setProxyUrl(const QString& url) {
+    _settings.setValue(QStringLiteral("proxy_url"), url);
+    _settings.sync();
+}
+
 QString AppConfig::filePath() const { return _settings.fileName(); }

@@ -19,6 +19,7 @@
 #include "src/ui/time_format_dialog.h"
 #include "src/ui/ttml_editor.h"
 #include "src/utils/krc_codec_cpp.hpp"
+#include "src/utils/http_client.h"
 #include "src/utils/misc.h"
 #include "src/utils/opencc_converter.h"
 #include "src/utils/qq_music.h"
@@ -176,6 +177,9 @@ MainWindow::MainWindow(QWidget* parent) : ElaWindow(parent) {
     initMenuBar();
     initStatusBar();
 
+    // 按 settings.ini 里的配置应用网络代理（作用于导入链接、QQ 音乐查询等）
+    tool::utils::applyProxyFromConfig();
+
     // 繁简转换器：构造时创建 OpenCC 实例，失败时 isValid() 为 false（convert 会原样返回）
     _t2sConverter = std::make_unique<tool::utils::OpenCCConverter>(BuiltinConfig::T2s);
     _s2tConverter = std::make_unique<tool::utils::OpenCCConverter>(BuiltinConfig::S2t);
@@ -305,8 +309,8 @@ void MainWindow::initMenuBar() {
     menuBar->addMenu(menuOutput);
 
     // 复制：全部 10 种格式
-    // 注：除 LRC 需选额外信息外，其余均按源项目做法传空参数、只取第一段：
-    //   LYS/YRC 的 .first、QRC 的 std::get<0>，带语言选择的是导出路径。
+    // LRC 选择额外信息，KRC 选择内嵌翻译/音译语言；
+    // LYS/YRC 传空参数取 .first，QRC 传空参数取 std::get<0>，只复制正文。
     auto* menuCopy = new ElaMenu(QStringLiteral("复制"), this);
     addHandledAction(menuCopy, QStringLiteral("TTML"), &MainWindow::onCopyAsTTML);
     addHandledAction(menuCopy, QStringLiteral("AMLL"), &MainWindow::onCopyAsAMLL);
@@ -369,9 +373,12 @@ void MainWindow::initMenuBar() {
 
     menuBar->addMenu(menuTools);
 
-    // 配置：Github ID 在这里
+    // 配置：Github ID 与网络代理
     auto* menuConfig = new ElaMenu(QStringLiteral("配置"), this);
     addHandledAction(menuConfig, QStringLiteral("Github ID"), &MainWindow::onConfigGithubId);
+    menuConfig->addSeparator();
+    addHandledAction(menuConfig, QStringLiteral("代理方式"), &MainWindow::onConfigProxyMode);
+    addHandledAction(menuConfig, QStringLiteral("代理链接"), &MainWindow::onConfigProxyUrl);
     menuBar->addMenu(menuConfig);
 
     setMenuBar(menuBar);
@@ -487,6 +494,58 @@ bool MainWindow::ensureGithubId() {
     // 与源项目一致：未配置时先弹出设置框，取消则中止后续动作
     onConfigGithubId();
     return config.hasGithubId();
+}
+
+void MainWindow::onConfigProxyMode() {
+    auto& config = AppConfig::instance();
+
+    const QStringList options{QStringLiteral("不使用"), QStringLiteral("跟随系统"), QStringLiteral("手动")};
+    const QString current = config.proxyMode();
+    int current_index = 1;
+    if (current == QLatin1String("none")) current_index = 0;
+    elif (current == QLatin1String("manual")) current_index = 2;
+
+    const auto selected = SelectDialog::getItem(
+        this, QStringLiteral("代理方式"), QStringLiteral("请选择网络代理方式："), options, current_index);
+    if (not selected.has_value()) {
+        return;
+    }
+
+    QString mode = QStringLiteral("system");
+    if (selected.value() == options.at(0)) mode = QStringLiteral("none");
+    elif (selected.value() == options.at(2)) mode = QStringLiteral("manual");
+
+    config.setProxyMode(mode);
+    tool::utils::applyProxyFromConfig();
+    _statusBar->showMessage(QStringLiteral("代理方式已设为 %1").arg(selected.value()), 4000);
+}
+
+void MainWindow::onConfigProxyUrl() {
+    auto& config = AppConfig::instance();
+
+    InputDialog dialog(QStringLiteral("代理链接"),
+                       QStringLiteral("请输入代理地址（http:// 或 socks5://，留空清除）："),
+                       config.proxyUrl(), this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    const auto url = dialog.text().trimmed();
+    if (not url.isEmpty()) {
+        const QUrl parsed(url);
+        const auto scheme = parsed.scheme().toLower();
+        if (not parsed.isValid() or parsed.host().isEmpty() or parsed.port(1) <= 0 or
+            (scheme != QStringLiteral("http") and scheme != QStringLiteral("socks5") and
+             scheme != QStringLiteral("socks5h"))) {
+            _statusBar->showMessage(QStringLiteral("代理地址无效，请使用 http://主机:端口 或 socks5://主机:端口"), 5000);
+            return;
+        }
+    }
+
+    config.setProxyUrl(url);
+    tool::utils::applyProxyFromConfig();
+    _statusBar->showMessage(url.isEmpty() ? QStringLiteral("已清空代理地址")
+                                          : QStringLiteral("代理地址已保存到 %1").arg(config.filePath()),
+                            5000);
 }
 
 void MainWindow::onConfigGithubId() {
@@ -1190,15 +1249,28 @@ void MainWindow::onCopyAsYRC() {
     _statusBar->showMessage(QStringLiteral("已复制 YRC"), 3000);
 }
 
-// 复制 → KRC
-//   注：源项目只声明了 copyKRC 这个 action，并没有实现对应的槽函数，
-//   这里按 toKRC(ts_lang, roma_lang) 的签名补上，参数传空（与其它复制项一致）。
+// 复制 → KRC：与导出一样，选择内嵌的翻译和音译语言。
 void MainWindow::onCopyAsKRC() {
     if (not parse()) {
         return;
     }
 
-    QApplication::clipboard()->setText(_lyric->toKRC(QString(), QString()));
+    QString transLang;
+    QString romaLang;
+    const auto transLangs = _lyric->getTransLangs();
+    const auto romaLangs = _lyric->getRomaLangs();
+    if (not transLangs.isEmpty() or not romaLangs.isEmpty()) {
+        LangSelectDialog dialog(this, transLangs, romaLangs);
+        dialog.moveToCenter();
+        if (dialog.exec() != QDialog::Accepted) {
+            _statusBar->showMessage(QStringLiteral("取消选择"), 3000);
+            return;
+        }
+        transLang = dialog.getTransLang();
+        romaLang = dialog.getRomanLang();
+    }
+
+    QApplication::clipboard()->setText(_lyric->toKRC(transLang, romaLang));
     _statusBar->showMessage(QStringLiteral("已复制 KRC"), 3000);
 }
 
@@ -1456,9 +1528,29 @@ void MainWindow::onExportKRC() {
         return;
     }
 
+    // 与 QRC 导出同样的语言选择：只要存在翻译或音译就弹框，可选「不导出」
+    QString transLang;
+    QString romaLang;
+    const auto transLangs = _lyric->getTransLangs();
+    const auto romaLangs = _lyric->getRomaLangs();
+
+    if (not transLangs.isEmpty() or not romaLangs.isEmpty()) {
+        LangSelectDialog dialog(this, transLangs, romaLangs);
+        dialog.moveToCenter();
+        if (dialog.exec() != QDialog::Accepted) {
+            _statusBar->showMessage(QStringLiteral("取消选择"), 3000);
+            return;
+        }
+        transLang = dialog.getTransLang();
+        romaLang = dialog.getRomanLang();
+    }
+
+    _statusBar->showMessage(QStringLiteral("KRC 生成中"));
+    const auto content = _lyric->toKRC(transLang, romaLang);
+
     saveTextToFile(_lyric->getTitle(QStringLiteral("krc")),
                    QStringLiteral("KuGou Lyrics File (*.krc)"),
-                   _lyric->toKRC(QString(), QString()));
+                   content);
 }
 
 void MainWindow::onExportTXT() {

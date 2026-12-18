@@ -71,6 +71,8 @@ private:
 
     // ---- 配置与小工具：不依赖 lyric，本阶段已完整迁移 ----
     void onConfigGithubId();
+    void onConfigProxyMode();
+    void onConfigProxyUrl();
     void onGenerateFilename();
     void onCopyDbCommand();
     void onCopyGitCommitCommand();

@@ -2,9 +2,13 @@
 
 #include <QEventLoop>
 #include <QNetworkAccessManager>
+#include <QNetworkProxy>
+#include <QNetworkProxyFactory>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QTimer>
+
+#include "../config/app_config.h"
 
 namespace tool::utils {
 namespace {
@@ -87,5 +91,46 @@ NetworkResponse httpGet(const QUrl& url, int timeoutMs) {
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
 
     return execute(manager.get(request), timeoutMs);
+}
+} // namespace tool::utils
+
+namespace tool::utils {
+void applyProxyFromConfig() {
+    const auto& config = AppConfig::instance();
+    const auto mode = config.proxyMode();
+
+    if (mode == QLatin1String("none")) {
+        QNetworkProxyFactory::setUseSystemConfiguration(false);
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+        return;
+    }
+
+    if (mode == QLatin1String("manual")) {
+        const QUrl url(config.proxyUrl());
+        if (not url.isValid() or url.host().isEmpty()) {
+            // 地址无效时退回跟随系统，避免断网
+            QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::DefaultProxy));
+            QNetworkProxyFactory::setUseSystemConfiguration(true);
+            return;
+        }
+        const auto scheme = url.scheme().toLower();
+        auto type = QNetworkProxy::HttpProxy;
+        if (scheme == QLatin1String("socks5") or scheme == QLatin1String("socks5h")) {
+            type = QNetworkProxy::Socks5Proxy;
+        }
+        const auto port = url.port(type == QNetworkProxy::Socks5Proxy ? 1080 : 80);
+        QNetworkProxy proxy(type, url.host(), static_cast<quint16>(port));
+        if (not url.userName().isEmpty()) {
+            proxy.setUser(url.userName());
+            proxy.setPassword(url.password());
+        }
+        QNetworkProxyFactory::setUseSystemConfiguration(false);
+        QNetworkProxy::setApplicationProxy(proxy);
+        return;
+    }
+
+    // system：显式启用系统配置，避免只设置 DefaultProxy 却没有查询系统代理。
+    QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::DefaultProxy));
+    QNetworkProxyFactory::setUseSystemConfiguration(true);
 }
 } // namespace tool::utils
