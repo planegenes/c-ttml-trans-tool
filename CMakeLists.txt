@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(F-TTML-Tool VERSION 1.0.0 LANGUAGES CXX)
+project(F-TTML-Tool VERSION 1.1.0 LANGUAGES CXX)
 
 # 第四位版本号（TWEAK）用 LyricParser 的组合版本（Major*1000+Minor+Patch），
 # 与旧版 ttml-tool 的 4 段式版本（如 1.23.22.1006）保持一致。
@@ -210,7 +210,7 @@ set(CMAKE_CXX_STANDARD "${_fttml_cxx_standard_backup}")
 add_subdirectory(third_party/LyricParser)
 message(STATUS "lyric 版本号（Major*1000+Minor+Patch）: ${LYRIC_VERSION_COMBINED}")
 
-# 拼出 4 段式版本号：主版本 1.0.0 + lyric 组合版本（第四位，TWEAK），
+# 拼出 4 段式版本号：主程序三段版本 + lyric 组合版本（第四位，TWEAK），
 # 然后生成 version.rc（资源里的 FILEVERSION / PRODUCTVERSION / 字符串版本）。
 set(PROJECT_VERSION "${PROJECT_VERSION}.${LYRIC_VERSION_COMBINED}")
 set(PROJECT_VERSION_TWEAK "${LYRIC_VERSION_COMBINED}")
